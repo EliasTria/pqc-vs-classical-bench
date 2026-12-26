@@ -1,43 +1,51 @@
-# pqc-vs-classical-bench
-# Empirical Latency and Payload Overhead of FIPS 203 (ML-KEM-768) vs. X25519 on Constrained x86_64 Linux
+# PQC vs. Classical Cryptography Benchmark
 
-## Abstract
-We present a reproducible Rust micro-benchmark comparing classical Elliptic Curve Diffie-Hellman key exchange (**X25519**) against the post-quantum **ML-KEM-768** key encapsulation mechanism (**NIST FIPS 203**) on resource-constrained consumer hardware (`[X.X GB usable RAM]`, `[CPU model]`, antiX Linux). Across `[N]` measured trials following warm-up iterations in release mode, we report wire key/ciphertext sizes in bytes alongside `median`, `p95`, `p99`, and `mean` latency in microseconds. Our results quantify the concrete bandwidth-versus-compute trade-off when introducing post-quantum key establishment on lightweight systems.
+A Rust microbenchmark comparing X25519 key exchange with ML-KEM-768, and Ed25519 signatures with ML-DSA-65. It measures operation latency and records key and message artifact sizes.
 
-## Experimental Setup & Methodology
-* **Hardware:** `[CPU model]`, `[Total RAM]` total (`[Usable RAM]` available), `[Storage type/capacity]`
-* **Operating System & Kernel:** antiX Linux (`[uname -r output]`)
-* **Toolchain:** `rustc [version]`, `cargo [version]`, compiled with `--release`
-* **Crates:** `ml-kem`, `x25519-dalek`, `rand_core` (see `Cargo.lock` for exact pinned versions)
-* **Measurement Protocol:** Executed `[WARMUP]` untimed warm-up iterations followed by `[ITERATIONS]` timed iterations per operation using monotonic `std::time::Instant` measurements converted to microseconds (`µs`), with `std::hint::black_box` applied to prevent dead-code elimination.
+## Methodology
+
+Each operation is measured in release mode using `std::time::Instant`. The benchmark performs 500 warm-up iterations followed by 10,000 timed iterations per operation. Setup performed before each timed operation is excluded. Five recorded runs (`results/run1.csv` through `results/run5.csv`) are summarized below: each reported statistic is the median of that statistic across the five runs. Times are in microseconds (`µs`).
+
+The recorded CSVs do not include host hardware, operating system, kernel, or Rust toolchain details, so results should be treated as measurements from the original run environment and not directly generalized to other systems.
 
 ## Results
 
-### Wire Artifact Sizes
-| Primitive / Operation | Public / Encap Key (Bytes) | Ciphertext / Secret Artifact (Bytes) |
-| :--- | :---: | :---: |
-| X25519 Key Exchange | 32 | 32 |
-| ML-KEM-768 (FIPS 203) | 1184 | 1088 |
+### Artifact sizes
 
-### Latency Distribution (`µs`)
-| Operation | Median (`µs`) | p95 (`µs`) | p99 (`µs`) | Mean (`µs`) |
-| :--- | :---: | :---: | :---: | :---: |
-| X25519_KeyExchange | `[val]` | `[val]` | `[val]` | `[val]` |
-| ML-KEM-768_Encap | `[val]` | `[val]` | `[val]` | `[val]` |
-| ML-KEM-768_Decap | `[val]` | `[val]` | `[val]` | `[val]` |
+| Algorithm | Public key (bytes) | Ciphertext / signature (bytes) | Shared secret (bytes) |
+| :--- | ---: | ---: | ---: |
+| X25519 | 32 | — | 32 |
+| ML-KEM-768 | 1,184 | 1,088 | 32 |
+| Ed25519 | 32 | 64 | — |
+| ML-DSA-65 | 1,952 | 3,309 | — |
 
-## Discussion
-* **Payload expansion:** Moving from 32-byte X25519 keys/shares to ML-KEM-768 increases key and ciphertext sizes by orders of magnitude, affecting packet framing, MTU fragmentation, and constrained memory/bandwidth budgets before symmetric session keys are established.
-* **Tail latency (`p95` / `p99`):** Reporting percentiles alongside medians highlights OS scheduling jitter, background daemons, and thermal/power-state variance on low-RAM hardware rather than cherry-picking best-case runs.
+The X25519 shared secret is computed locally and is not transmitted. The ML-KEM ciphertext and signature sizes are transmitted artifacts; the ML-KEM shared secret is 32 bytes.
 
-## Threats to Validity & Limitations
-* **Library & implementation scope:** Results measure specific Rust crate implementations on this host rather than formal side-channel resistance, constant-time assembly guarantees, or hardware-accelerated instructions.
-* **Single-host environment:** Benchmarks run locally without network round-trip time (RTT), packet loss, TLS/protocol framing overhead, or multi-client concurrency contention.
-* **Sample & OS noise:** Background processes on a constrained machine can introduce outlier spikes in `p99` latency; repeated runs under isolated conditions are needed for production capacity planning.
+### Latency
 
-## Reproducibility
+| Operation | Median (µs) | p95 (µs) | p99 (µs) | Mean (µs) |
+| :--- | ---: | ---: | ---: | ---: |
+| X25519 key generation | 16.58 | 23.24 | 30.93 | 17.31 |
+| X25519 Diffie–Hellman | 49.62 | 54.28 | 67.39 | 50.29 |
+| ML-KEM-768 key generation | 13.05 | 17.53 | 23.66 | 13.53 |
+| ML-KEM-768 encapsulation-key parsing | 8.54 | 14.04 | 16.77 | 9.21 |
+| ML-KEM-768 encapsulation | 6.09 | 7.87 | 11.45 | 6.31 |
+| ML-KEM-768 decapsulation | 9.83 | 12.57 | 18.30 | 10.17 |
+| Ed25519 key generation | 16.68 | 21.57 | 32.13 | 17.29 |
+| Ed25519 signing | 17.92 | 29.15 | 35.11 | 19.34 |
+| Ed25519 verification | 33.56 | 49.34 | 60.29 | 36.53 |
+| ML-DSA-65 key generation | 153.39 | 254.44 | 307.35 | 167.98 |
+| ML-DSA-65 signing | 480.23 | 1,717.90 | 2,619.75 | 641.14 |
+| ML-DSA-65 verification | 52.10 | 83.65 | 106.62 | 55.87 |
+
+These measurements compare the operations implemented by the benchmark; they do not include network latency, protocol framing, or end-to-end handshake costs. In particular, X25519 Diffie–Hellman and ML-KEM encapsulation/decapsulation are different interfaces to key establishment, not identical operations.
+
+## Reproduce
+
 ```bash
-git clone [https://github.com/EliasTria/pqc-vs-classical-bench.git](https://github.com/EliasTria/pqc-vs-classical-bench.git)
+git clone https://github.com/EliasTria/pqc-vs-classical-bench.git
 cd pqc-vs-classical-bench
-mkdir -p results
 cargo run --release > results/benchmark.csv
+```
+
+The command writes one run to `results/benchmark.csv`. The checked-in `run1.csv`–`run5.csv` files are the five runs used for the aggregate table; `summary.csv` contains their median latencies.
