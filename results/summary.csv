@@ -1,0 +1,13 @@
+operation,median_us
+Ed25519_keygen,16.68
+Ed25519_sign,17.92
+Ed25519_verify,33.56
+ML-DSA-65_keygen,153.39
+ML-DSA-65_sign,480.23
+ML-DSA-65_verify,52.10
+ML-KEM-768_decaps,9.83
+ML-KEM-768_ek_parse,8.54
+ML-KEM-768_encaps,6.09
+ML-KEM-768_keygen,13.05
+X25519_dh,49.62
+X25519_keygen,16.58
